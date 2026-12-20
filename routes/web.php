@@ -648,6 +648,28 @@ Route::get('/katalog-pantai', function (Request $request) {
 })->name('katalog.pantai');
 
 /// WAJIB LOGIN UNTUK MELIHAT DETAIL
+if (!function_exists('hitungHargaTiketPantai')) {
+    function hitungHargaTiketPantai(array $pantai, string $tanggalKunjungan): int
+    {
+        $isWeekend = in_array(\Carbon\Carbon::parse($tanggalKunjungan)->dayOfWeekIso, [6, 7], true);
+
+        $raw = $isWeekend
+            ? ($pantai['harga_weekend_raw'] ?? $pantai['harga_weekend'] ?? $pantai['harga_weekday'] ?? 0)
+            : ($pantai['harga_weekday_raw'] ?? $pantai['harga_weekday'] ?? $pantai['harga_weekend'] ?? 0);
+
+        if (is_string($raw)) {
+            // Buang desimal seperti ",00" sebelum mengambil digit agar 20000.00 tidak jadi 2000000
+            $cleaned = preg_replace('/,\d{1,2}$/', '', trim($raw));
+            $digits = preg_replace('/\D/', '', (string) $cleaned);
+            $val = $digits !== '' ? (int) $digits : 0;
+        } else {
+            $val = (int) round((float) $raw);
+        }
+
+        return max(1000, $val);
+    }
+}
+
 Route::get('/detail-pantai/{id}', function ($id) {
     if (!session()->has('auth_user')) {
         session(['url.intended' => url()->full()]);
@@ -661,13 +683,11 @@ Route::get('/detail-pantai/{id}', function ($id) {
     $pantai = $pantais[$pantaiId];
     $userId = (int) session('auth_user.id');
 
-    $isSaved = false;
-if (session()->has('auth_user')) {
     $isSaved = DB::table('destinasi_tersimpan')
-        ->where('pengguna_id', (int) session('auth_user.id'))
+        ->where('pengguna_id', $userId)
         ->where('pantai_id', $pantaiId)
         ->exists();
-}
+
     return view('detail_pantai', compact('id', 'pantai', 'isSaved'));
 })->name('detail.pantai');
 
@@ -699,8 +719,6 @@ Route::post('/destinasi-tersimpan/{id}', function ($id) {
         'dibuat_pada' => now(),
     ]);
 
-    
-
     return back()->with('saved_success', $pantais[$pantaiId]['nama'] . ' berhasil disimpan ke Destinasi Tersimpan!');
 })->name('destinasi.toggle');
 
@@ -728,7 +746,7 @@ Route::get('/destinasi-tersimpan', function () {
 })->name('destinasi.tersimpan');
 
 /// PEMESANAN TIKET & BAYAR
-Route::get('/pemesanan/{id}', function ($id) {
+Route::get('/pemesanan/{id}', function (Request $request, $id) {
     if (!session()->has('auth_user')) {
         session(['url.intended' => url()->full()]);
         return redirect()->route('login')->with('auth_error', 'Silakan login terlebih dahulu untuk memesan tiket pantai.');
@@ -740,7 +758,8 @@ Route::get('/pemesanan/{id}', function ($id) {
 
     $pantai = $pantais[$pantaiId];
     $user = session('auth_user');
-    $hargaSatuan = max(1000, (int) $pantai['harga_weekday']);
+    $tanggalDefault = (string) old('tanggal_kunjungan', $request->query('tanggal', now()->toDateString()));
+    $hargaSatuan = hitungHargaTiketPantai($pantai, $tanggalDefault);
 
     return view('pemesanan', compact('pantai', 'user', 'hargaSatuan'));
 })->name('pemesanan.create');
@@ -776,14 +795,10 @@ Route::post('/pemesanan/{id}', function (Request $request, $id) {
         'metode_pembayaran.required' => 'Pilih metode pembayaran terlebih dahulu.',
     ]);
 
-    $hargaSatuan = max(1000, (int) $pantai['harga_weekday']);
+    $hargaSatuan = hitungHargaTiketPantai($pantai, $validated['tanggal_kunjungan']);
     $jumlahTiket = (int) $validated['jumlah_tiket'];
     $totalBayar = $hargaSatuan * $jumlahTiket;
     $kodePesanan = 'BCH-' . strtoupper(substr(uniqid(), -6));
-
-    $statusAwal = strtotime($validated['tanggal_kunjungan']) < strtotime('today')
-        ? 'Selesai'
-        : 'Akan datang';
 
     DB::table('pemesanan')->insert([
         'kode_pesanan' => $kodePesanan,

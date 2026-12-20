@@ -3,7 +3,15 @@
 @section('title', 'Admin Kelola Pantai - BeachGo')
 
 @section('content')
-<section class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+@php
+    $statsRatingAdmin = \Illuminate\Support\Facades\DB::table('ulasan_pantai')
+        ->selectRaw('pantai_id, COUNT(*) as total, COALESCE(AVG(rating), 0) as rata_rata')
+        ->groupBy('pantai_id')
+        ->get()
+        ->keyBy('pantai_id');
+@endphp
+
+<section class="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Admin — Pantai</h1>
@@ -37,10 +45,20 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse ($pantais as $p)
+                    @php
+                        $statRating = $statsRatingAdmin->get((int) $p->id);
+                        $totalUlasan = (int) ($statRating->total ?? 0);
+                        $ratingTampil = $totalUlasan > 0
+                            ? number_format((float) $statRating->rata_rata, 1, '.', '')
+                            : '0.0';
+                    @endphp
                     <tr>
                         <td class="py-3.5 px-4 font-bold text-slate-900">{{ $p->nama }}</td>
                         <td class="py-3.5 px-4 text-slate-600">{{ $p->lokasi }}</td>
-                        <td class="py-3.5 px-4 text-slate-700">{{ number_format((float) $p->rating, 1) }}</td>
+                        <td class="py-3.5 px-4 text-slate-700">
+                            {{ $ratingTampil }}
+                            <span class="text-xs text-slate-400">({{ $totalUlasan }})</span>
+                        </td>
                         <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                             <a href="{{ route('admin.pantai.edit', $p->id) }}" class="inline-block bg-sky-100 hover:bg-sky-200 text-ocean-800 text-xs font-semibold px-3 py-1.5 rounded-lg">
                                 Edit

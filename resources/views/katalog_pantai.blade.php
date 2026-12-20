@@ -3,6 +3,14 @@
 @section('title', 'Katalog Pantai - BeachGo')
 
 @section('content')
+@php
+    $statsRatingKatalog = \Illuminate\Support\Facades\DB::table('ulasan_pantai')
+        ->selectRaw('pantai_id, COUNT(*) as total, COALESCE(AVG(rating), 0) as rata_rata')
+        ->groupBy('pantai_id')
+        ->get()
+        ->keyBy('pantai_id');
+@endphp
+
 <section id="katalog" class="w-full max-w-none px-3 sm:px-6 py-6">
 
     <!-- Form Search selebar 1 grid -->
@@ -11,6 +19,7 @@
             <input
                 type="text"
                 name="keyword"
+                value="{{ $keyword ?? '' }}"
                 placeholder="Cari pantai / lokasi..."
                 class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ocean-500"
             >
@@ -34,12 +43,21 @@
     <!-- Grid 4 Kolom Card -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         @forelse ($pantais as $pantai)
+            @php
+                $pantaiId = (int) (is_array($pantai) ? ($pantai['id'] ?? 0) : ($pantai->id ?? 0));
+                $stat = $statsRatingKatalog->get($pantaiId);
+                $jumlahUlasan = (int) ($stat->total ?? 0);
+                $ratingTampil = $jumlahUlasan > 0
+                    ? number_format((float) $stat->rata_rata, 1, '.', '')
+                    : '0.0';
+            @endphp
+
             <div class="bg-white rounded-2xl shadow-sm hover:shadow-xl border border-slate-100 overflow-hidden transition-all duration-300 flex flex-col group">
                 <div class="relative h-56 overflow-hidden bg-slate-100">
                     <img src="{{ $pantai['gambar'] }}" alt="{{ $pantai['nama'] }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                     <div class="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-slate-800 flex items-center space-x-1 shadow-sm">
                         <svg class="w-4 h-4 text-amber-500 fill-amber-500" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.690h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
-                        <span>{{ $pantai['rating'] }}</span>
+                        <span>{{ $ratingTampil }}</span>
                     </div>
                 </div>
 

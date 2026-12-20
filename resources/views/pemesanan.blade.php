@@ -3,6 +3,48 @@
 @section('title', 'Pemesanan Tiket - BeachGo')
 
 @section('content')
+@php
+    $parseHarga = static function ($val): int {
+        if (is_int($val) || is_float($val)) {
+            return (int) round($val);
+        }
+        if (is_string($val)) {
+            $trimmed = trim($val);
+            if ($trimmed === '') {
+                return 0;
+            }
+            if (is_numeric($trimmed)) {
+                return (int) round((float) $trimmed);
+            }
+            // Buang desimal seperti ",00" sebelum ambil digit agar "Rp 20.000,00" jadi 20000
+            $cleaned = preg_replace('/,\d{1,2}$/', '', $trimmed);
+            $digits = preg_replace('/\D/', '', (string) $cleaned);
+            return $digits !== '' ? (int) $digits : 0;
+        }
+        return 0;
+    };
+
+    $fallbackSatuan = $parseHarga($hargaSatuan ?? 0);
+    if ($fallbackSatuan === 0) {
+        $fallbackSatuan = $parseHarga($pantai['harga'] ?? '');
+    }
+
+    $hargaWeekday = $parseHarga($pantai['harga_weekday_raw'] ?? $pantai['harga_weekday'] ?? 0);
+    $hargaWeekend = $parseHarga($pantai['harga_weekend_raw'] ?? $pantai['harga_weekend'] ?? 0);
+
+    if ($hargaWeekday === 0) {
+        $hargaWeekday = $fallbackSatuan;
+    }
+    if ($hargaWeekend === 0) {
+        $hargaWeekend = $hargaWeekday;
+    }
+
+    $initialQty = max(1, min(50, (int) old('jumlah_tiket', 2)));
+    $initialTanggal = (string) old('tanggal_kunjungan', now()->toDateString());
+    $initialIsWeekend = in_array(\Carbon\Carbon::parse($initialTanggal)->dayOfWeekIso, [6, 7], true);
+    $initialHargaSatuan = $initialIsWeekend ? ($hargaWeekend ?: $hargaWeekday) : ($hargaWeekday ?: $hargaWeekend);
+@endphp
+
 <section class="w-full max-w-5xl mx-auto px-3 sm:px-6 py-6">
     <div class="mb-5">
         <a href="{{ route('detail.pantai', $pantai['id']) }}" class="text-xs sm:text-sm font-semibold text-ocean-600 hover:text-ocean-700">
@@ -48,7 +90,7 @@
                         type="date"
                         id="tanggal_kunjungan"
                         name="tanggal_kunjungan"
-                        value="{{ old('tanggal_kunjungan', now()->toDateString()) }}"
+                        value="{{ $initialTanggal }}"
                         class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ocean-500"
                     >
                 </div>
@@ -86,7 +128,7 @@
                         type="number"
                         id="jumlah_tiket"
                         name="jumlah_tiket"
-                        value="{{ old('jumlah_tiket', 2) }}"
+                        value="{{ $initialQty }}"
                         min="1"
                         max="50"
                         readonly
@@ -95,7 +137,9 @@
                     <button type="button" id="btn-plus" class="w-9 h-9 bg-sky-100 hover:bg-sky-200 text-ocean-700 font-bold text-base transition">+</button>
                 </div>
                 <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">Tiket Masuk</span>
-                <span class="text-xs text-slate-500">{{ $pantai['harga'] }} / orang</span>
+                <span id="label-harga-satuan" class="text-xs text-slate-500">
+                    Rp {{ number_format($initialHargaSatuan, 0, ',', '.') }} / orang ({{ $initialIsWeekend ? 'Weekend' : 'Weekday' }})
+                </span>
             </div>
         </div>
 
@@ -164,18 +208,20 @@
                     <div>
                         <h3 class="font-bold text-slate-900 text-base">{{ $pantai['nama'] }}</h3>
                         <p class="text-xs text-slate-500 mt-0.5">{{ $pantai['lokasi'] }}</p>
-                        <p id="ringkasan-tanggal" class="text-xs text-slate-400 mt-1">{{ old('tanggal_kunjungan', now()->toDateString()) }}</p>
+                        <p id="ringkasan-tanggal" class="text-xs text-slate-400 mt-1">{{ $initialTanggal }}</p>
                     </div>
                 </div>
 
                 <div class="md:col-span-7 space-y-2 text-xs sm:text-sm">
                     <div class="flex justify-between">
                         <span class="text-slate-500">Harga Tiket</span>
-                        <span class="font-semibold text-slate-800">{{ $pantai['harga'] }}</span>
+                        <span id="ringkasan-harga" class="font-semibold text-slate-800">
+                            Rp {{ number_format($initialHargaSatuan, 0, ',', '.') }}
+                        </span>
                     </div>
                     <div class="flex justify-between">
                         <span class="text-slate-500">Jumlah Tiket</span>
-                        <span id="ringkasan-jumlah" class="font-semibold text-slate-800">{{ old('jumlah_tiket', 2) }}</span>
+                        <span id="ringkasan-jumlah" class="font-semibold text-slate-800">{{ $initialQty }}</span>
                     </div>
                     <div class="flex justify-between">
                         <span class="text-slate-500">Diskon / Promo</span>
@@ -192,7 +238,7 @@
                 <div class="flex items-baseline gap-4">
                     <span class="text-base sm:text-lg font-extrabold text-slate-900">Total Bayar :</span>
                     <span id="total-bayar" class="text-lg sm:text-xl font-extrabold text-slate-900">
-                        Rp {{ number_format($hargaSatuan * (int) old('jumlah_tiket', 2), 0, ',', '.') }}
+                        Rp {{ number_format($initialHargaSatuan * $initialQty, 0, ',', '.') }}
                     </span>
                 </div>
 
@@ -206,25 +252,52 @@
 
 <script>
     (function () {
-        const hargaSatuan = {{ $hargaSatuan }};
+        const hargaWeekday = {{ $hargaWeekday }};
+        const hargaWeekend = {{ $hargaWeekend }};
         const inputJumlah = document.getElementById('jumlah_tiket');
         const btnMinus = document.getElementById('btn-minus');
         const btnPlus = document.getElementById('btn-plus');
         const inputTanggal = document.getElementById('tanggal_kunjungan');
+        const labelHargaSatuan = document.getElementById('label-harga-satuan');
+        const ringkasanHarga = document.getElementById('ringkasan-harga');
         const ringkasanJumlah = document.getElementById('ringkasan-jumlah');
         const ringkasanTanggal = document.getElementById('ringkasan-tanggal');
         const ringkasanMetode = document.getElementById('ringkasan-metode');
         const totalBayarEl = document.getElementById('total-bayar');
         const radios = document.querySelectorAll('.payment-radio');
+        const formatter = new Intl.NumberFormat('id-ID');
 
         function formatRupiah(angka) {
-            return 'Rp ' + Number(angka).toLocaleString('id-ID');
+            return 'Rp ' + formatter.format(Number(angka) || 0);
+        }
+
+        function isWeekendDate(ymd) {
+            if (!ymd) return false;
+            const parts = ymd.split('-').map(Number);
+            if (parts.length !== 3 || parts.some(Number.isNaN)) return false;
+            const day = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+            return day === 0 || day === 6;
         }
 
         function updateRingkasan() {
             const qty = Math.max(1, Math.min(50, parseInt(inputJumlah.value || '1', 10)));
+            const tanggal = inputTanggal && inputTanggal.value ? inputTanggal.value : '';
+            const weekend = isWeekendDate(tanggal);
+            const hargaSatuan = weekend
+                ? (hargaWeekend || hargaWeekday)
+                : (hargaWeekday || hargaWeekend);
+
             inputJumlah.value = qty;
             ringkasanJumlah.textContent = qty;
+            if (tanggal) {
+                ringkasanTanggal.textContent = tanggal;
+            }
+            if (labelHargaSatuan) {
+                labelHargaSatuan.textContent = `${formatRupiah(hargaSatuan)} / orang (${weekend ? 'Weekend' : 'Weekday'})`;
+            }
+            if (ringkasanHarga) {
+                ringkasanHarga.textContent = formatRupiah(hargaSatuan);
+            }
             totalBayarEl.textContent = formatRupiah(qty * hargaSatuan);
         }
 
@@ -238,11 +311,9 @@
             updateRingkasan();
         });
 
-        inputTanggal.addEventListener('change', function () {
-            if (this.value) {
-                ringkasanTanggal.textContent = this.value;
-            }
-        });
+        if (inputTanggal) {
+            inputTanggal.addEventListener('change', updateRingkasan);
+        }
 
         radios.forEach(function (radio) {
             radio.addEventListener('change', function () {

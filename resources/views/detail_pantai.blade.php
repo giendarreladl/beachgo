@@ -17,6 +17,39 @@
                 ->exists()
             : false);
 
+    // Sinkronkan jumlah ulasan, rata-rata rating, dan ulasan unggulan langsung dari ulasan_pantai
+    $ulasanQuery = \Illuminate\Support\Facades\DB::table('ulasan_pantai')
+        ->where('pantai_id', $pantaiId);
+
+    $statsUlasan = (clone $ulasanQuery)
+        ->selectRaw('COUNT(*) as total, COALESCE(AVG(rating), 0) as rata_rata')
+        ->first();
+
+    $jumlahUlasanDb = (int) ($statsUlasan->total ?? 0);
+    $ratingRataDb = $jumlahUlasanDb > 0
+        ? number_format((float) $statsUlasan->rata_rata, 1, '.', '')
+        : '0.0';
+
+    $ulasanTerbaruDb = (clone $ulasanQuery)
+        ->orderByDesc('id')
+        ->first();
+
+    $namaPengulasDb = null;
+    if ($ulasanTerbaruDb) {
+        $namaPengulasDb = $ulasanTerbaruDb->nama_pengguna
+            ?? $ulasanTerbaruDb->nama_pengulas
+            ?? $ulasanTerbaruDb->nama
+            ?? null;
+
+        if (!$namaPengulasDb && isset($ulasanTerbaruDb->pengguna_id)) {
+            $penggunaRow = \Illuminate\Support\Facades\DB::table('pengguna')
+                ->where('id', (int) $ulasanTerbaruDb->pengguna_id)
+                ->first();
+            $namaPengulasDb = $penggunaRow->nama ?? $penggunaRow->name ?? null;
+        }
+        $namaPengulasDb = $namaPengulasDb ?: 'Pengunjung';
+    }
+
     $resolveImg = function ($url): string {
         $url = trim((string) $url);
         if ($url === '') {
@@ -115,13 +148,13 @@
             @csrf
             <button
                 type="submit"
-                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition shadow-sm
                     {{ $isSaved
-                        ? 'bg-amber-400 border-amber-500 text-slate-950 hover:bg-amber-500 shadow-sm'
-                        : 'bg-sky-700 border-sky-700 text-white hover:bg-sky-800 shadow-sm' }}"
+                        ? 'bg-emerald-100 border-emerald-300 text-emerald-700 hover:bg-emerald-200/80'
+                        : 'bg-sky-700 border-sky-700 text-white hover:bg-sky-800' }}"
             >
                 <svg
-                    class="w-4 h-4 transition-colors {{ $isSaved ? 'text-slate-950' : 'text-white' }}"
+                    class="w-4 h-4 transition-colors {{ $isSaved ? 'text-emerald-700' : 'text-white' }}"
                     viewBox="0 0 24 24"
                     fill="{{ $isSaved ? 'currentColor' : 'none' }}"
                     stroke="currentColor"
@@ -214,22 +247,27 @@
                 <h3 class="text-sm font-bold text-slate-900 mb-2">Ulasan</h3>
                 <div class="flex items-center gap-1.5 text-xs text-slate-700 pb-3 mb-3 border-b border-slate-200">
                     <span class="text-amber-400 text-sm">★</span>
-                    <span class="font-bold text-slate-900">{{ $pantai['rating_rata'] }}</span>
-                    <span class="text-slate-500">dari {{ $pantai['jumlah_ulasan'] }} ulasan</span>
+                    <span class="font-bold text-slate-900">{{ $ratingRataDb }}</span>
+                    <span class="text-slate-500">dari {{ number_format($jumlahUlasanDb, 0, ',', '.') }} ulasan</span>
                 </div>
 
-                @if (!empty($pantai['ulasan_unggulan']))
+                @if ($ulasanTerbaruDb)
+                    @php
+                        $komentarDb = $ulasanTerbaruDb->komentar ?? $ulasanTerbaruDb->ulasan ?? '';
+                    @endphp
                     <div class="mb-4">
                         <div class="flex items-center gap-2 mb-1.5">
                             <div class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold">
-                                {{ strtoupper(substr($pantai['ulasan_unggulan']['nama'], 0, 1)) }}
+                                {{ strtoupper(substr($namaPengulasDb, 0, 1)) }}
                             </div>
-                            <span class="text-xs font-semibold text-slate-800">{{ $pantai['ulasan_unggulan']['nama'] }}</span>
-                            <span class="text-xs font-bold text-slate-900">★ {{ $pantai['ulasan_unggulan']['rating'] }}</span>
+                            <span class="text-xs font-semibold text-slate-800">{{ $namaPengulasDb }}</span>
+                            <span class="text-xs font-bold text-slate-900">★ {{ $ulasanTerbaruDb->rating }}</span>
                         </div>
-                        <p class="text-xs text-slate-600 italic leading-relaxed">
-                            "{{ $pantai['ulasan_unggulan']['komentar'] }}"
-                        </p>
+                        @if ($komentarDb !== '')
+                            <p class="text-xs text-slate-600 italic leading-relaxed">
+                                "{{ $komentarDb }}"
+                            </p>
+                        @endif
                     </div>
                 @endif
 

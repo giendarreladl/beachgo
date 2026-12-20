@@ -4,7 +4,7 @@
 
 @section('content')
 <section class="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-    <div class="mb-5">
+    <div class="mb-6">
         <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Riwayat Pemesanan</h1>
         <p class="text-xs sm:text-sm text-slate-500 mt-1">Pantai yang pernah kamu pesan tiketnya.</p>
     </div>
@@ -15,26 +15,10 @@
         </div>
     @endif
 
-    <!-- Filter Status (Tanpa 3 Card Statistik) -->
-    @php
-        $tabs = ['Semua', 'Akan datang', 'Selesai', 'Dibatalkan'];
-    @endphp
-    <div class="flex flex-wrap items-center gap-2.5 mb-6">
-        @foreach ($tabs as $tab)
-            @php $isActive = $statusFilter === $tab; @endphp
-            <a
-                href="{{ route('history.booking', $tab === 'Semua' ? [] : ['status' => $tab]) }}"
-                class="px-4 py-2 rounded-lg text-xs font-bold transition {{ $isActive ? 'bg-ocean-700 text-white shadow-sm' : 'bg-sky-200/80 text-ocean-800 hover:bg-sky-300/80' }}"
-            >
-                {{ $tab }}
-            </a>
-        @endforeach
-    </div>
-
     <!-- Daftar Kartu Pesanan -->
     @if ($bookings->isEmpty())
         <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center shadow-sm">
-            <p class="text-sm font-semibold text-slate-700 mb-2">Belum ada riwayat pemesanan pada kategori ini.</p>
+            <p class="text-sm font-semibold text-slate-700 mb-2">Belum ada riwayat pemesanan.</p>
             <a href="{{ route('katalog.pantai') }}" class="inline-flex items-center justify-center bg-ocean-700 hover:bg-ocean-800 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-lg transition">
                 Jelajahi Katalog Pantai
             </a>
@@ -95,26 +79,25 @@
                     <!-- Tombol Aksi di Kanan -->
                     <div class="flex flex-row md:flex-col items-stretch md:items-end justify-end gap-2 shrink-0">
                         @if ($status === 'Akan datang')
-                                <a
-                                    href="{{ route('history.etiket', $item['kode']) }}"
-                                    class="bg-ocean-700 hover:bg-ocean-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
-                                >
-                                    Lihat E-tiket
-                                </a>
-                                <button
-                                    type="button"
-                                    onclick="openDetailModal('{{ $item['kode'] }}', '{{ e($item['pantai_nama']) }}', '{{ e($item['lokasi']) }}', '{{ $item['tanggal'] }}', '{{ $item['jumlah'] }}', '{{ e($item['metode']) }}', '{{ $item['total'] }}', '{{ $status }}')"
-                                    class="bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800 text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
-                                >
-                                    Detail Pesanan
-                                </button>
-                            @elseif ($status === 'Selesai')
-
                             <a
-                                href="{{ route('ulasan.pantai', $item['pantai_id']) }}"
-                                class="{{ $item['has_review'] ? 'bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800' : 'bg-ocean-700 hover:bg-ocean-800 text-white' }} text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
+                                href="{{ route('history.etiket', $item['kode']) }}"
+                                class="bg-ocean-700 hover:bg-ocean-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
                             >
-                                {{ $item['has_review'] ? 'Lihat Ulasanmu' : 'Tulis Ulasan' }}
+                                Lihat E-tiket
+                            </a>
+                            <button
+                                type="button"
+                                onclick="openDetailModal('{{ $item['kode'] }}', '{{ e($item['pantai_nama']) }}', '{{ e($item['lokasi']) }}', '{{ $item['tanggal'] }}', '{{ $item['jumlah'] }}', '{{ e($item['metode']) }}', '{{ $item['total'] }}', '{{ $status }}')"
+                                class="bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800 text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
+                            >
+                                Detail Pesanan
+                            </button>
+                        @elseif ($status === 'Selesai')
+                            <a
+                                href="{{ route('history.etiket', $item['kode']) }}"
+                                class="bg-ocean-700 hover:bg-ocean-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition text-center"
+                            >
+                                Lihat E-tiket
                             </a>
                             <a
                                 href="{{ route('pemesanan.create', $item['pantai_id']) }}"
@@ -141,11 +124,10 @@
         @php
             $prevPage = max(1, $currentPage - 1);
             $nextPage = min($lastPage, $currentPage + 1);
-            $baseQuery = $statusFilter === 'Semua' ? [] : ['status' => $statusFilter];
         @endphp
 
         <a
-            href="{{ route('history.booking', array_merge($baseQuery, ['page' => $prevPage])) }}"
+            href="{{ route('history.booking', ['page' => $prevPage]) }}"
             class="w-9 h-9 rounded-lg bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800 flex items-center justify-center text-sm font-bold transition {{ $currentPage <= 1 ? 'pointer-events-none opacity-50' : '' }}"
             aria-label="Halaman sebelumnya"
         >
@@ -154,7 +136,7 @@
 
         @for ($p = 1; $p <= $lastPage; $p++)
             <a
-                href="{{ route('history.booking', array_merge($baseQuery, ['page' => $p])) }}"
+                href="{{ route('history.booking', ['page' => $p]) }}"
                 class="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-bold transition {{ $p === $currentPage ? 'bg-ocean-700 text-white' : 'bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800' }}"
             >
                 {{ $p }}
@@ -162,7 +144,7 @@
         @endfor
 
         <a
-            href="{{ route('history.booking', array_merge($baseQuery, ['page' => $nextPage])) }}"
+            href="{{ route('history.booking', ['page' => $nextPage]) }}"
             class="w-9 h-9 rounded-lg bg-sky-200/80 hover:bg-sky-300/80 text-ocean-800 flex items-center justify-center text-sm font-bold transition {{ $currentPage >= $lastPage ? 'pointer-events-none opacity-50' : '' }}"
             aria-label="Halaman berikutnya"
         >
@@ -179,6 +161,14 @@
             <button type="button" onclick="closeBookingModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none">&times;</button>
         </div>
         <div id="modal-body" class="space-y-2 text-sm text-slate-600"></div>
+        <div class="mt-5 flex items-center justify-end gap-2">
+            <a id="modal-print-btn" href="#" class="hidden bg-ocean-700 hover:bg-ocean-800 text-white text-xs font-semibold px-4 py-2 rounded-lg transition">
+                Buka E-tiket
+            </a>
+            <button type="button" onclick="closeBookingModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-4 py-2 rounded-lg transition">
+                Tutup
+            </button>
+        </div>
     </div>
 </div>
 
@@ -212,6 +202,7 @@
             <p><strong class="text-slate-800">Metode Bayar:</strong> ${metode}</p>
             <p><strong class="text-slate-800">Total:</strong> ${total}</p>
         `;
+        document.getElementById('modal-print-btn').classList.add('hidden');
 
         const modal = document.getElementById('booking-modal');
         modal.classList.remove('hidden');
@@ -224,5 +215,4 @@
         modal.classList.remove('flex');
     }
 </script>
-
 @endsection

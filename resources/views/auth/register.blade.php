@@ -163,7 +163,7 @@
             <!-- Kolom Kanan: Banner Foto Pantai -->
             <div class="lg:col-span-6 relative rounded-2xl overflow-hidden min-h-[280px] lg:min-h-[480px] flex flex-col justify-between p-6 sm:p-8 text-white">
                 <img
-                    src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1000&auto=format&fit=crop"
+                    src="https://i.pinimg.com/1200x/c8/fe/dd/c8feddf1a2909121a07d371b902f1943.jpg"
                     alt="Pantai Tropis BeachGo"
                     class="absolute inset-0 w-full h-full object-cover"
                 >

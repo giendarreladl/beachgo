@@ -16,6 +16,12 @@
         };
 
         $kartuPantai = collect($pantaiPopuler ?? []);
+
+        $statsRatingBeranda = \Illuminate\Support\Facades\DB::table('ulasan_pantai')
+            ->selectRaw('pantai_id, COUNT(*) as total, COALESCE(AVG(rating), 0) as rata_rata')
+            ->groupBy('pantai_id')
+            ->get()
+            ->keyBy('pantai_id');
     @endphp
 
     <header class="relative bg-slate-900 text-white overflow-hidden min-h-[580px] flex items-center">
@@ -28,9 +34,6 @@
         <!-- Konten Hero -->
         <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full text-center md:text-left">
             <div class="max-w-2xl">
-                <span class="inline-block bg-white/20 backdrop-blur-md text-ocean-100 text-xs font-bold uppercase tracking-wider px-3.5 py-1.5 rounded-full mb-4">
-                    🌊 Destinasi Wisata Pantai Terbaik
-                </span>
                 <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight mb-6">
                     Jelajahi Keindahan Pantai Impianmu
                 </h1>
@@ -42,7 +45,7 @@
     </header>
 
     <!-- 4. SECTION PANTAI POPULER / REKOMENDASI -->
-    <section id="katalog" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-24 scroll-mt-28 mt-24">
+    <section id="katalog" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-20 scroll-mt-28 mt-20">
         <div class="text-center max-w-2xl mx-auto mb-12">
             <h2 class="text-3xl font-bold text-slate-900 tracking-tight">Pantai Populer & Rekomendasi</h2>
             <p class="text-slate-600 mt-2">Pilihan destinasi pantai terbaik dengan pemandangan menakjubkan dan fasilitas lengkap.</p>
@@ -52,11 +55,17 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             @forelse ($kartuPantai as $p)
                 @php
-                    $idPantai = is_array($p) ? ($p['id'] ?? 1) : ($p->id ?? 1);
+                    $idPantai = (int) (is_array($p) ? ($p['id'] ?? 1) : ($p->id ?? 1));
                     $namaPantai = is_array($p) ? ($p['nama'] ?? 'Pantai') : ($p->nama ?? 'Pantai');
                     $lokasiPantai = is_array($p) ? ($p['lokasi'] ?? '') : ($p->lokasi ?? '');
                     $deskripsiPantai = is_array($p) ? ($p['deskripsi'] ?? '') : ($p->deskripsi ?? '');
-                    $ratingPantai = (float) (is_array($p) ? ($p['rating'] ?? 0) : ($p->rating ?? 0));
+
+                    $statRating = $statsRatingBeranda->get($idPantai);
+                    $totalUlasan = (int) ($statRating->total ?? 0);
+                    $ratingTampil = $totalUlasan > 0
+                        ? number_format((float) $statRating->rata_rata, 1, '.', '')
+                        : '0.0';
+
                     $hargaWeekday = is_array($p) ? ($p['harga_weekday'] ?? 'Rp 0') : ($p->harga_weekday ?? 'Rp 0');
                     $gambarRaw = is_array($p)
                         ? ($p['gambar_tampil'] ?? $p['gambar_utama'] ?? $p['gambar'] ?? '')
@@ -69,7 +78,7 @@
                         <img src="{{ $srcGambar }}" alt="{{ $namaPantai }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                         <div class="absolute top-4 right-4 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-slate-800 flex items-center space-x-1 shadow-sm">
                             <svg class="w-4 h-4 text-amber-500 fill-amber-500" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.690h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
-                            <span>{{ number_format($ratingPantai, 1) }}</span>
+                            <span>{{ $ratingTampil }}</span>
                         </div>
                     </div>
                     <div class="p-6 flex flex-col flex-grow">
@@ -105,7 +114,7 @@
     </section>
 
     <!-- 5. SECTION KEUNGGULAN LAYANAN -->
-    <section id="keunggulan" class="bg-slate-100 py-20 mb-24 border-y border-slate-200/60">
+    <section id="keunggulan" class="bg-slate-100 py-20 border-y border-slate-200/60">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="text-center max-w-2xl mx-auto mb-16">
                 <h2 class="text-3xl font-bold text-slate-900 tracking-tight">Kenapa Memilih BeachGo?</h2>
@@ -150,12 +159,13 @@
     </section>
 
     <!-- 7. FOOTER -->
-    <footer class="bg-slate-900 text-slate-400 pt-16 pb-12 border-t border-slate-800 h-auto">
+    <footer class="bg-slate-900 text-slate-400 py-12 border-t border-slate-800">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
-                <div class="md:col-span-1">
-                    <a href="#" class="flex items-center space-x-2 text-white font-extrabold text-2xl tracking-tight mb-4">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="1.5em" height="1.5em" viewBox="0 0 24 24">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12 pb-10">
+                <!-- Brand -->
+                <div>
+                    <a href="#" class="inline-flex items-center gap-2 text-white font-extrabold text-2xl tracking-tight mb-3">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="1.4em" height="1.4em" viewBox="0 0 24 24">
                             <path d="M0 0h24v24H0z" fill="none" />
                             <g fill="none">
                                 <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12.6 16.17s-.15-2.91.72-5.18s2.39-3.56 2.39-3.56m.02-.36a4 4 0 0 0-1.97-.73a4.3 4.3 0 0 0-2.46.43m10.25 1.07a5 5 0 0 0-2.53-1.1a5 5 0 0 0-3.14.47" />
@@ -167,54 +177,46 @@
                         </svg>
                         <span>BeachGo</span>
                     </a>
-                    <p class="text-sm text-slate-400 leading-relaxed mb-4">
+                    <p class="text-sm text-slate-400 leading-relaxed max-w-sm">
                         Platform terpercaya untuk reservasi tiket destinasi wisata pantai terbaik di seluruh Indonesia dengan cepat, aman, dan mudah.
                     </p>
                 </div>
 
+                <!-- Wilayah Populer -->
                 <div>
-                    <h4 class="text-white font-bold text-sm uppercase tracking-wider mb-4">Tautan Navigasi</h4>
-                    <ul class="space-y-2.5 text-sm">
-                        <li><a href="#" class="hover:text-white transition">Beranda Utama</a></li>
-                        <li><a href="#katalog" class="hover:text-white transition">Katalog Destinasi</a></li>
-                        <li><a href="#keunggulan" class="hover:text-white transition">Keunggulan Layanan</a></li>
-                        <li><a href="#testimoni" class="hover:text-white transition">Ulasan Pengunjung</a></li>
-                    </ul>
-                </div>
-
-                <div>
-                    <h4 class="text-white font-bold text-sm uppercase tracking-wider mb-4">Wilayah Populer</h4>
-                    <ul class="space-y-2.5 text-sm">
+                    <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3.5">Wilayah Populer</h4>
+                    <ul class="space-y-2 text-sm">
                         <li><a href="#" class="hover:text-white transition">Pantai di Jawa Tengah</a></li>
                         <li><a href="#katalog" class="hover:text-white transition">Pantai di Yogyakarta</a></li>
                         <li><a href="#" class="hover:text-white transition">Pantai di Jawa Timur</a></li>
                     </ul>
                 </div>
 
+                <!-- Kontak Kami -->
                 <div>
-                    <h4 class="text-white font-bold text-sm uppercase tracking-wider mb-4">Kontak Kami</h4>
-                    <ul class="space-y-3 text-sm">
-                        <li class="flex items-start space-x-3">
-                            <svg class="w-5 h-5 text-ocean-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <h4 class="text-white font-bold text-xs uppercase tracking-wider mb-3.5">Kontak Kami</h4>
+                    <ul class="space-y-2.5 text-sm">
+                        <li class="flex items-start gap-2.5">
+                            <svg class="w-4 h-4 text-ocean-500 shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                             <span>Jl. Tanjung No. 75, Purwokerto Selatan, Jawa Tengah</span>
                         </li>
-                        <li class="flex items-center space-x-3">
-                            <svg class="w-5 h-5 text-ocean-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                        <li class="flex items-center gap-2.5">
+                            <svg class="w-4 h-4 text-ocean-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                             <span>support@BeachGo.id</span>
                         </li>
-                        <li class="flex items-center space-x-3">
-                            <svg class="w-5 h-5 text-ocean-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                        <li class="flex items-center gap-2.5">
+                            <svg class="w-4 h-4 text-ocean-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
                             <span>+62 812-3456-7890</span>
                         </li>
                     </ul>
                 </div>
             </div>
 
-            <div class="border-t border-slate-800 pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500">
+            <div class="border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                 <p>&copy; 2026 BeachGo. All rights reserved.</p>
-                <div class="flex space-x-6 mt-4 sm:mt-0">
-                    <a href="#" class="hover:text-slate-400 transition">Kebijakan Privasi</a>
-                    <a href="#" class="hover:text-slate-400 transition">Syarat & Ketentuan</a>
+                <div class="flex items-center gap-6">
+                    <a href="#" class="hover:text-slate-300 transition">Kebijakan Privasi</a>
+                    <a href="#" class="hover:text-slate-300 transition">Syarat & Ketentuan</a>
                 </div>
             </div>
         </div>

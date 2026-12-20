@@ -171,7 +171,7 @@
             @csrf
             <button
                 type="submit"
-                class="bg-white hover:bg-red-50 text-slate-900 hover:text-red-600 font-semibold text-xs sm:text-sm px-8 py-3 rounded-xl border border-slate-200 shadow-sm transition"
+                class="bg-red-300 text-slate-900 hover:text-red-600 font-semibold text-xs sm:text-sm px-8 py-3 rounded-xl border border-slate-200 shadow-sm transition"
             >
                 Keluar Akun
             </button>
