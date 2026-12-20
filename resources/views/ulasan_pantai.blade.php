@@ -9,17 +9,6 @@
         <a href="{{ route('detail.pantai', $pantaiId) }}" class="text-xs sm:text-sm font-semibold text-ocean-600 hover:text-ocean-700">
             ← Kembali ke Detail {{ $pantai['nama'] }}
         </a>
-
-        {{-- <div class="flex flex-wrap items-center gap-2">
-            @foreach ($pantais as $item)
-                <a
-                    href="{{ route('ulasan.pantai', $item['id']) }}"
-                    class="px-3 py-1.5 rounded-lg text-xs font-semibold transition {{ (int) $item['id'] === $pantaiId ? 'bg-ocean-700 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:border-ocean-400' }}"
-                >
-                    {{ $item['nama'] }}
-                </a>
-            @endforeach
-        </div> --}}
     </div>
 
     <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-6">
@@ -137,17 +126,32 @@
     </div>
 
     <!-- Filter Ulasan -->
-    <div class="flex flex-wrap items-center gap-2.5 mb-5">
-        <button type="button" data-filter="all" class="filter-btn px-4 py-2 rounded-lg text-xs font-bold bg-ocean-700 text-white transition">
-            Semua
-        </button>
-        <button type="button" data-filter="photo" class="filter-btn px-4 py-2 rounded-lg text-xs font-bold bg-ocean-700 text-white transition">
-            Dengan foto
-        </button>
-        <button type="button" data-filter="5" class="filter-btn px-4 py-2 rounded-lg text-xs font-bold bg-sky-200/80 text-ocean-800 hover:bg-sky-300/80 transition">
-            5 bintang
-        </button>
-    </div>
+    <div class="flex flex-wrap items-center gap-2 mb-4">
+    <button
+        type="button"
+        data-filter="semua"
+        onclick="filterUlasan('semua')"
+        class="filter-ulasan-btn px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-ocean-700 text-white"
+    >
+        Semua
+    </button>
+    <button
+        type="button"
+        data-filter="foto"
+        onclick="filterUlasan('foto')"
+        class="filter-ulasan-btn px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-100 text-ocean-800 hover:bg-sky-200"
+    >
+        Dengan foto
+    </button>
+    <button type="button"
+        data-filter="5"
+        onclick="filterUlasan('5')"
+        class="filter-ulasan-btn px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition bg-sky-100 text-ocean-800 hover:bg-sky-200"
+    >
+        5 bintang
+    </button>
+</div>
+
 
     <!-- Daftar Ulasan -->
     <div id="reviews-list" class="space-y-4">
@@ -201,8 +205,11 @@
         const fotoInput = document.getElementById('foto-input');
         const fotoPreviewWrap = document.getElementById('foto-preview-wrap');
         const fotoPreviewImg = document.getElementById('foto-preview-img');
-        const filterButtons = document.querySelectorAll('.filter-btn');
+        const filterButtons = document.querySelectorAll('.filter-ulasan-btn');
         const reviewCards = document.querySelectorAll('.review-card');
+
+        const activeClasses = ['bg-ocean-700', 'text-white'];
+        const inactiveClasses = ['bg-sky-100', 'text-ocean-800', 'hover:bg-sky-200'];
 
         function paintStars(val) {
             starButtons.forEach(function (btn) {
@@ -246,23 +253,33 @@
             });
         }
 
+        function setFilter(mode) {
+            filterButtons.forEach(function (btn) {
+                const isActive = btn.getAttribute('data-filter') === mode;
+                btn.classList.remove(...activeClasses, ...inactiveClasses);
+                btn.classList.add(...(isActive ? activeClasses : inactiveClasses));
+                btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+
+            reviewCards.forEach(function (card) {
+                const cardRating = card.getAttribute('data-rating');
+                const hasPhoto = card.getAttribute('data-has-photo') === '1';
+
+                let show = true;
+                if (mode === 'foto') show = hasPhoto;
+                if (mode === '5') show = cardRating === '5';
+
+                card.classList.toggle('hidden', !show);
+            });
+        }
+
         filterButtons.forEach(function (btn) {
             btn.addEventListener('click', function () {
-                const mode = this.getAttribute('data-filter');
-                reviewCards.forEach(function (card) {
-                    const cardRating = card.getAttribute('data-rating');
-                    const hasPhoto = card.getAttribute('data-has-photo') === '1';
-
-                    if (mode === 'all') {
-                        card.classList.remove('hidden');
-                    } else if (mode === 'photo') {
-                        card.classList.toggle('hidden', !hasPhoto);
-                    } else if (mode === '5') {
-                        card.classList.toggle('hidden', cardRating !== '5');
-                    }
-                });
+                setFilter(this.getAttribute('data-filter') || 'semua');
             });
         });
+
+        setFilter('semua');
     })();
 </script>
 @endsection

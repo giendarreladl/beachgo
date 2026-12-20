@@ -51,10 +51,6 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Harga Dasar (angka)</label>
-                <input type="number" name="harga_dasar" value="{{ old('harga_dasar', $pantai->harga_dasar ?? 20000) }}" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" required>
-            </div>
-            <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Harga Weekday</label>
                 <input type="text" name="harga_weekday" value="{{ old('harga_weekday', $pantai->harga_weekday ?? 'Rp 20.000,00') }}" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" required>
             </div>
@@ -62,13 +58,6 @@
                 <label class="block text-xs font-bold text-slate-700 mb-1">Harga Weekend</label>
                 <input type="text" name="harga_weekend" value="{{ old('harga_weekend', $pantai->harga_weekend ?? 'Rp 25.000,00') }}" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" required>
             </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Rating (1–5)</label>
-                <input type="number" step="0.1" min="1" max="5" name="rating" value="{{ old('rating', $pantai->rating ?? '4.8') }}" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" required>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1">Jam Buka</label>
                 <input type="text" name="jam_buka" value="{{ old('jam_buka', $pantai->jam_buka ?? '06.00 WIB') }}" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm" required>
@@ -117,21 +106,60 @@
             </div>
         </div>
 
-        @if ($pantai && !empty($galeriRows) && $galeriRows->isNotEmpty())
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-bold text-slate-700">Galeri Saat Ini ({{ $galeriRows->count() }} foto)</span>
+                @if ($pantai && !empty($galeriRows) && $galeriRows->isNotEmpty())
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div class="text-sm font-semibold text-slate-800 mb-3">
+                    Galeri Saat Ini (<span id="galeri-count">{{ $galeriRows->count() }}</span> foto)
                 </div>
-                <div class="flex flex-wrap gap-2">
-                    @foreach ($galeriRows as $g)
+
+                <div class="flex flex-wrap gap-3">
+                    @foreach ($galeriRows as $item)
                         @php
-                            $src = str_starts_with($g->url_gambar, 'http') ? $g->url_gambar : asset('storage/' . $g->url_gambar);
+                            $gid = is_array($item) ? $item['id'] : $item->id;
+                            $rawUrl = is_array($item) ? $item['url_gambar'] : $item->url_gambar;
+                            $src = is_array($item)
+                                ? ($item['url_tampil'] ?? $rawUrl)
+                                : ($item->url_tampil ?? $rawUrl);
                         @endphp
-                        <img src="{{ $src }}" alt="Galeri" class="w-20 h-14 object-cover rounded-lg border border-slate-200">
+
+                        <label class="relative group cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                name="hapus_galeri[]"
+                                value="{{ $gid }}"
+                                class="sr-only peer"
+                                onchange="updateGaleriCount()"
+                            >
+
+                            <img
+                                src="{{ $src }}"
+                                alt="Foto galeri"
+                                class="h-20 w-32 object-cover rounded-lg border border-slate-200 transition peer-checked:opacity-35 peer-checked:grayscale"
+                            >
+
+                            <span
+                                class="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center shadow peer-checked:bg-slate-800"
+                                title="Tandai untuk dihapus"
+                            >×</span>
+
+                            <span class="hidden peer-checked:flex absolute inset-0 items-center justify-center rounded-lg bg-black/50 text-[11px] font-semibold text-white">
+                                Akan dihapus
+                            </span>
+                        </label>
                     @endforeach
                 </div>
             </div>
+
+            <script>
+                function updateGaleriCount() {
+                    const total = document.querySelectorAll('input[name="hapus_galeri[]"]').length;
+                    const checked = document.querySelectorAll('input[name="hapus_galeri[]"]:checked').length;
+                    const el = document.getElementById('galeri-count');
+                    if (el) el.textContent = Math.max(0, total - checked);
+                }
+            </script>
         @endif
+
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

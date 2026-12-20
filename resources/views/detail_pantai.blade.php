@@ -5,7 +5,17 @@
 @section('content')
 
 @php
-    $isSaved = in_array((int) $pantai['id'], session('saved_destinations', []), true);
+    $pantaiId = (int) ($pantai['id'] ?? $pantai->id);
+    $authUserId = (int) (session('auth_user.id') ?? 0);
+
+    $isSaved = isset($isSaved)
+        ? (bool) $isSaved
+        : ($authUserId > 0
+            ? \Illuminate\Support\Facades\DB::table('destinasi_tersimpan')
+                ->where('pengguna_id', $authUserId)
+                ->where('pantai_id', $pantaiId)
+                ->exists()
+            : false);
 
     $resolveImg = function ($url): string {
         $url = trim((string) $url);
@@ -101,16 +111,25 @@
             {{ $pantai['nama'] }}
         </h1>
 
-        <form action="{{ route('destinasi.toggle', $pantai['id']) }}" method="POST">
+        <form action="{{ route('destinasi.toggle', $pantai['id'] ?? $pantai->id) }}" method="POST">
             @csrf
             <button
                 type="submit"
-                class="inline-flex items-center gap-2 {{ $isSaved ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-ocean-700 hover:bg-ocean-800 text-white' }} text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-lg shadow-sm transition"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold border transition
+                    {{ $isSaved
+                        ? 'bg-amber-400 border-amber-500 text-slate-950 hover:bg-amber-500 shadow-sm'
+                        : 'bg-sky-700 border-sky-700 text-white hover:bg-sky-800 shadow-sm' }}"
             >
-                <svg class="w-4 h-4" fill="{{ $isSaved ? 'currentColor' : 'none' }}" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/>
+                <svg
+                    class="w-4 h-4 transition-colors {{ $isSaved ? 'text-slate-950' : 'text-white' }}"
+                    viewBox="0 0 24 24"
+                    fill="{{ $isSaved ? 'currentColor' : 'none' }}"
+                    stroke="currentColor"
+                    stroke-width="2"
+                >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
                 </svg>
-                <span>{{ $isSaved ? 'Tersimpan' : 'Save Destination' }}</span>
+                <span>{{ $isSaved ? 'Tersimpan' : 'Simpan Destinasi' }}</span>
             </button>
         </form>
     </div>
@@ -180,11 +199,6 @@
                     <div class="grid grid-cols-3 gap-3 text-center">
                         @foreach ($pantai['fasilitas'] as $fasilitas)
                             <div class="flex flex-col items-center gap-1.5">
-                                <div class="w-9 h-9 rounded-xl bg-ocean-50 text-ocean-700 flex items-center justify-center">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                                    </svg>
-                                </div>
                                 <span class="text-[11px] font-medium text-slate-600 leading-tight">{{ $fasilitas }}</span>
                             </div>
                         @endforeach

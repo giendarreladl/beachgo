@@ -35,7 +35,7 @@ function ambilDaftarPantai(): array
         ->groupBy('pantai_id');
 
     $hasil = [];
-    foreach ($pantais as $row) {
+       foreach ($pantais as $row) {
         $galeri = collect($galeriRows->get($row->id, []))
             ->pluck('url_gambar')
             ->values()
@@ -60,8 +60,7 @@ function ambilDaftarPantai(): array
             'rating' => number_format((float) $row->rating, 1),
             'rating_rata' => number_format((float) $row->rating, 1),
             'jumlah_ulasan' => (int) $row->jumlah_ulasan_awal,
-            'harga_dasar' => (int) $row->harga_dasar,
-            'harga' => 'Rp ' . number_format((int) $row->harga_dasar, 0, ',', '.'),
+            'harga' => $row->harga_weekday,
             'harga_weekday' => $row->harga_weekday,
             'harga_weekend' => $row->harga_weekend,
             'jam_buka' => $row->jam_buka,
@@ -81,6 +80,56 @@ function ambilDaftarPantai(): array
     }
 
     return $hasil;
+
+    $statsUlasan = hitungStatistikUlasanPantai(
+    collect($pantais)->pluck('id')->map(fn ($id) => (int) $id)->all()
+);
+
+foreach ($pantais as $row) {
+    $galeri = collect($galeriRows->get($row->id, []))
+        ->pluck('url_gambar')
+        ->values()
+        ->all();
+
+    if (empty($galeri)) {
+        $galeri = [$row->gambar_utama];
+    }
+
+    $fasilitas = collect($fasilitasRows->get($row->id, []))
+        ->pluck('nama_fasilitas')
+        ->values()
+        ->all();
+
+    $unggulan = $unggulanRows->get($row->id)?->first();
+    $stats = hitungRatingGabungan($row, $statsUlasan[$row->id] ?? null);
+
+    $hasil[(int) $row->id] = [
+        'id' => (int) $row->id,
+        'nama' => $row->nama,
+        'lokasi' => $row->lokasi,
+        'alamat_lengkap' => $row->alamat_lengkap,
+        'rating' => number_format($stats['rating'], 1),
+        'rating_rata' => number_format($stats['rating'], 1),
+        'jumlah_ulasan' => $stats['jumlah_ulasan'],
+        'harga' => $row->harga_weekday,
+        'harga_weekday' => $row->harga_weekday,
+        'harga_weekend' => $row->harga_weekend,
+        'jam_buka' => $row->jam_buka,
+        'jam_tutup' => $row->jam_tutup,
+        'gambar' => $row->gambar_utama,
+        'galeri' => $galeri,
+        'deskripsi' => $row->deskripsi,
+        'fasilitas' => $fasilitas,
+        'maps_url' => $row->link_maps,
+        'maps_embed' => $row->embed_maps,
+        'ulasan_unggulan' => $unggulan ? [
+            'nama' => $unggulan->nama_pengulas,
+            'rating' => (string) $unggulan->rating,
+            'komentar' => $unggulan->komentar,
+        ] : null,
+    ];
+}
+
 }
 
 /// HELPER ROLE ADMIN
@@ -241,67 +290,90 @@ Route::get('/admin/pantai/tambah', function (Request $request) {
 
 /// SIMPAN PANTAI BARU ADMIN
 Route::post('/admin/pantai', function (Request $request) {
-    if ($resp = wajibAdmin($request)) {
-        return $resp;
-    }
-
     $validated = $request->validate([
-        'nama' => ['required', 'string', 'max:120'],
-        'lokasi' => ['required', 'string', 'max:120'],
-        'alamat_lengkap' => ['required', 'string', 'max:255'],
-        'deskripsi' => ['required', 'string'],
-        'rating' => ['required', 'numeric', 'min:1', 'max:5'],
-        'harga_dasar' => ['required', 'integer', 'min:0'],
-        'harga_weekday' => ['required', 'string', 'max:30'],
-        'harga_weekend' => ['required', 'string', 'max:30'],
-        'jam_buka' => ['required', 'string', 'max:20'],
-        'jam_tutup' => ['required', 'string', 'max:20'],
-        'gambar_utama' => ['required', 'string', 'max:500'],
-        'link_maps' => ['nullable', 'string', 'max:500'],
-        'embed_maps' => ['nullable', 'string', 'max:500'],
-        'fasilitas' => ['nullable', 'string'],
+        'nama' => 'required|string|max:255',
+        'lokasi' => 'required|string|max:255',
+        'alamat_lengkap' => 'nullable|string',
+        'harga_weekday' => 'required|string|max:100',
+        'harga_weekend' => 'required|string|max:100',
+        'jam_buka' => 'nullable|string|max:50',
+        'jam_tutup' => 'nullable|string|max:50',
+        'deskripsi' => 'nullable|string',
+        'link_maps' => 'nullable|string',
+        'embed_maps' => 'nullable|string',
+        'gambar_utama' => 'nullable|string',
+        'gambar_file' => 'nullable|image|max:4096',
+        'galeri_files.*' => 'nullable|image|max:4096',
+        'galeri_urls' => 'nullable|string',
+        'fasilitas' => 'nullable|string',
     ]);
 
-    $pantaiId = DB::table('pantai')->insertGetId([
+    $gambarUtama = trim((string) ($validated['gambar_utama'] ?? ''));
+    if ($request->hasFile('gambar_file')) {
+        $gambarUtama = $request->file('gambar_file')->store('pantai', 'public');
+    }
+
+        $id = DB::table('pantai')->insertGetId([
         'nama' => $validated['nama'],
         'lokasi' => $validated['lokasi'],
-        'alamat_lengkap' => $validated['alamat_lengkap'],
-        'deskripsi' => $validated['deskripsi'],
-        'rating' => $validated['rating'],
-        'jumlah_ulasan_awal' => 0,
-        'harga_dasar' => $validated['harga_dasar'],
+        'alamat_lengkap' => $validated['alamat_lengkap'] ?? '',
         'harga_weekday' => $validated['harga_weekday'],
         'harga_weekend' => $validated['harga_weekend'],
-        'jam_buka' => $validated['jam_buka'],
-        'jam_tutup' => $validated['jam_tutup'],
-        'gambar_utama' => $validated['gambar_utama'],
-        'link_maps' => $validated['link_maps'] ?: null,
-        'embed_maps' => $validated['embed_maps'] ?: null,
-        'dibuat_pada' => now(),
-        'diubah_pada' => now(),
+        'jam_buka' => $validated['jam_buka'] ?? '06:00',
+        'jam_tutup' => $validated['jam_tutup'] ?? '18:00',
+        'deskripsi' => $validated['deskripsi'] ?? '',
+        'link_maps' => $validated['link_maps'] ?? '',
+        'embed_maps' => $validated['embed_maps'] ?? '',
+        'gambar_utama' => $gambarUtama,
     ]);
 
-    DB::table('galeri_pantai')->insert([
-        'pantai_id' => $pantaiId,
-        'url_gambar' => $validated['gambar_utama'],
-        'urutan' => 1,
-    ]);
 
-    $fasilitasList = collect(explode(',', (string) ($validated['fasilitas'] ?? '')))
-        ->map(fn ($f) => trim($f))
-        ->filter()
-        ->unique()
-        ->values();
-
-    foreach ($fasilitasList as $namaFasilitas) {
-        DB::table('fasilitas_pantai')->insert([
-            'pantai_id' => $pantaiId,
-            'nama_fasilitas' => $namaFasilitas,
-        ]);
+    // Simpan galeri (jika ada)
+    $urutan = 1;
+    if ($request->hasFile('galeri_files')) {
+        foreach ($request->file('galeri_files') as $file) {
+            if ($file && $file->isValid()) {
+                $path = $file->store('pantai/galeri', 'public');
+                DB::table('galeri_pantai')->insert([
+                    'pantai_id' => $id,
+                    'url_gambar' => $path,
+                    'urutan' => $urutan++,
+                ]);
+            }
+        }
     }
 
-    return redirect()->route('admin.pantai.index')->with('admin_success', 'Pantai berhasil ditambahkan.');
+    if (!empty($validated['galeri_urls'])) {
+        $urls = preg_split('/\R+/', trim($validated['galeri_urls'])) ?: [];
+        foreach ($urls as $url) {
+            $url = trim($url);
+            if ($url !== '') {
+                DB::table('galeri_pantai')->insert([
+                    'pantai_id' => $id,
+                    'url_gambar' => $url,
+                    'urutan' => $urutan++,
+                ]);
+            }
+        }
+    }
+
+    // Simpan fasilitas (pisahkan koma atau baris baru)
+    if (!empty($validated['fasilitas'])) {
+        $items = preg_split('/[\r\n,]+/', $validated['fasilitas']) ?: [];
+        foreach ($items as $namaFasilitas) {
+            $namaFasilitas = trim($namaFasilitas);
+            if ($namaFasilitas !== '') {
+                DB::table('fasilitas_pantai')->insert([
+                    'pantai_id' => $id,
+                    'nama_fasilitas' => $namaFasilitas,
+                ]);
+            }
+        }
+    }
+
+return redirect()->route('admin.pantai.index')->with('admin_success', 'Pantai berhasil ditambahkan.');
 })->name('admin.pantai.store');
+
 
 /// FORM EDIT PANTAI ADMIN
 Route::get('/admin/pantai/{id}/edit', function (Request $request, $id) {
@@ -320,11 +392,15 @@ Route::get('/admin/pantai/{id}/edit', function (Request $request, $id) {
     $galeriRows = DB::table('galeri_pantai')
         ->where('pantai_id', $pantai->id)
         ->orderBy('urutan')
-        ->get();
+        ->orderBy('id')
+        ->get()
+        ->map(function ($g) {
+            $g->url_tampil = resolveGambarUrl($g->url_gambar ?? '');
+            return $g;
+        });
 
     return view('admin.pantai_form', compact('pantai', 'fasilitasText', 'galeriRows'));
 })->name('admin.pantai.edit');
-
 
 /// UPDATE DATA PANTAI ADMIN
 Route::put('/admin/pantai/{id}', function (Request $request, $id) {
@@ -333,124 +409,122 @@ Route::put('/admin/pantai/{id}', function (Request $request, $id) {
     }
 
     $pantaiId = (int) $id;
-    $pantai = DB::table('pantai')->where('id', $pantaiId)->first();
-    abort_unless($pantai !== null, 404);
-
-    if ($request->has('rating')) {
-        $request->merge([
-            'rating' => str_replace(',', '.', (string) $request->input('rating')),
-        ]);
-    }
 
     $validated = $request->validate([
-        'nama' => ['required', 'string', 'max:120'],
-        'lokasi' => ['required', 'string', 'max:120'],
-        'alamat_lengkap' => ['required', 'string', 'max:255'],
-        'deskripsi' => ['required', 'string'],
-        'rating' => ['required', 'numeric', 'min:1', 'max:5'],
-        'harga_dasar' => ['required', 'integer', 'min:0'],
-        'harga_weekday' => ['required', 'string', 'max:30'],
-        'harga_weekend' => ['required', 'string', 'max:30'],
-        'jam_buka' => ['required', 'string', 'max:20'],
-        'jam_tutup' => ['required', 'string', 'max:20'],
-        'gambar_utama' => ['nullable', 'string', 'max:500'],
-        'gambar_utama_file' => ['nullable', 'image', 'max:2048'],
-        'galeri_files' => ['nullable', 'array'],
-        'galeri_files.*' => ['image', 'max:2048'],
-        'galeri_urls' => ['nullable', 'string'],
-        'link_maps' => ['nullable', 'string', 'max:500'],
-        'embed_maps' => ['nullable', 'string', 'max:500'],
-        'fasilitas' => ['nullable', 'string'],
+        'nama' => 'required|string|max:255',
+        'lokasi' => 'required|string|max:255',
+        'alamat_lengkap' => 'nullable|string',
+        'harga_weekday' => 'required|string|max:100',
+        'harga_weekend' => 'required|string|max:100',
+        'jam_buka' => 'nullable|string|max:50',
+        'jam_tutup' => 'nullable|string|max:50',
+        'deskripsi' => 'nullable|string',
+        'link_maps' => 'nullable|string',
+        'embed_maps' => 'nullable|string',
+        'gambar_utama' => 'nullable|string',
+        'gambar_file' => 'nullable|image|max:4096',
+        'galeri_files.*' => 'nullable|image|max:4096',
+        'galeri_urls' => 'nullable|string',
+        'fasilitas' => 'nullable|string',
+        'hapus_galeri' => 'nullable|array',
+        'hapus_galeri.*' => 'integer',
     ]);
 
-    $gambarUtama = resolveGambarUtama($request, $pantai->gambar_utama);
+    $pantaiLama = DB::table('pantai')->where('id', $pantaiId)->first();
+    abort_unless($pantaiLama !== null, 404);
+
+    $gambarUtama = trim((string) ($validated['gambar_utama'] ?? ($pantaiLama->gambar_utama ?? '')));
+
+    if ($request->hasFile('gambar_file')) {
+        $gambarUtama = $request->file('gambar_file')->store('pantai', 'public');
+    }
 
     DB::table('pantai')->where('id', $pantaiId)->update([
         'nama' => $validated['nama'],
         'lokasi' => $validated['lokasi'],
-        'alamat_lengkap' => $validated['alamat_lengkap'],
-        'deskripsi' => $validated['deskripsi'],
-        'rating' => $validated['rating'],
-        'harga_dasar' => $validated['harga_dasar'],
+        'alamat_lengkap' => $validated['alamat_lengkap'] ?? '',
         'harga_weekday' => $validated['harga_weekday'],
         'harga_weekend' => $validated['harga_weekend'],
-        'jam_buka' => $validated['jam_buka'],
-        'jam_tutup' => $validated['jam_tutup'],
+        'jam_buka' => $validated['jam_buka'] ?? '06:00',
+        'jam_tutup' => $validated['jam_tutup'] ?? '18:00',
+        'deskripsi' => $validated['deskripsi'] ?? '',
+        'link_maps' => $validated['link_maps'] ?? '',
+        'embed_maps' => $validated['embed_maps'] ?? '',
         'gambar_utama' => $gambarUtama,
-        'link_maps' => $validated['link_maps'] ?: null,
-        'embed_maps' => $validated['embed_maps'] ?: null,
-        'diubah_pada' => now(),
     ]);
 
-    // Update fasilitas_pantai
-    DB::table('fasilitas_pantai')->where('pantai_id', $pantaiId)->delete();
-    $fasilitasList = collect(explode(',', (string) ($validated['fasilitas'] ?? '')))
-        ->map(fn ($f) => trim($f))
+
+    // 1. Hapus foto galeri yang ditandai (×)
+    $hapusIds = collect($validated['hapus_galeri'] ?? [])
+        ->map(fn ($v) => (int) $v)
         ->filter()
         ->unique()
         ->values();
 
-    foreach ($fasilitasList as $namaFasilitas) {
-        DB::table('fasilitas_pantai')->insert([
-            'pantai_id' => $pantaiId,
-            'nama_fasilitas' => $namaFasilitas,
-        ]);
+    if ($hapusIds->isNotEmpty()) {
+        $rowsHapus = DB::table('galeri_pantai')
+            ->where('pantai_id', $pantaiId)
+            ->whereIn('id', $hapusIds)
+            ->get();
+
+        foreach ($rowsHapus as $row) {
+            $url = trim((string) ($row->url_gambar ?? ''));
+            if ($url !== '' && !preg_match('#^https?://#i', $url)) {
+                $path = preg_replace('#^(/storage/|storage/|public/)#', '', ltrim($url, '/'));
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
+            }
+        }
+
+        DB::table('galeri_pantai')
+            ->where('pantai_id', $pantaiId)
+            ->whereIn('id', $hapusIds)
+            ->delete();
+
+        $sisa = DB::table('galeri_pantai')
+            ->where('pantai_id', $pantaiId)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($sisa as $idx => $item) {
+            DB::table('galeri_pantai')
+                ->where('id', $item->id)
+                ->update(['urutan' => $idx + 1]);
+        }
     }
 
-    // Update / tambah galeri_pantai
-    $kolomGaleri = \Illuminate\Support\Facades\Schema::hasColumn('galeri_pantai', 'url_gambar')
-        ? 'url_gambar'
-        : (\Illuminate\Support\Facades\Schema::hasColumn('galeri_pantai', 'gambar') ? 'gambar' : 'path');
-
-    if ($request->boolean('ganti_galeri')) {
-        DB::table('galeri_pantai')->where('pantai_id', $pantaiId)->delete();
-    }
-
-    $urutan = (int) DB::table('galeri_pantai')
-        ->where('pantai_id', $pantaiId)
-        ->max('urutan');
-
-    $rowsGaleri = [];
+    // 2. Tambah galeri baru (lanjutkan urutan terakhir)
+    $urutan = ((int) DB::table('galeri_pantai')->where('pantai_id', $pantaiId)->max('urutan')) + 1;
 
     if ($request->hasFile('galeri_files')) {
         foreach ($request->file('galeri_files') as $file) {
             if ($file && $file->isValid()) {
-                $path = $file->store('galeri', 'public');
-                $urutan++;
-                $rowsGaleri[] = [
-                    'pantai_id'  => $pantaiId,
-                    $kolomGaleri => '/storage/' . ltrim($path, '/'),
-                    'urutan'     => $urutan,
-                ];
+                $path = $file->store('pantai/galeri', 'public');
+                DB::table('galeri_pantai')->insert([
+                    'pantai_id' => $pantaiId,
+                    'url_gambar' => $path,
+                    'urutan' => $urutan++,
+                ]);
             }
         }
     }
 
-     $rawUrls = (string) ($validated['galeri_urls'] ?? '');
-    if (trim($rawUrls) !== '') {
-        foreach (preg_split('/\R+/', $rawUrls) as $url) {
-            $urlBersih = trim($url);
-            if ($urlBersih === '') {
-                continue;
+    if (!empty($validated['galeri_urls'])) {
+        $urls = preg_split('/\R+/', trim($validated['galeri_urls'])) ?: [];
+        foreach ($urls as $url) {
+            $url = trim($url);
+            if ($url !== '') {
+                DB::table('galeri_pantai')->insert([
+                    'pantai_id' => $pantaiId,
+                    'url_gambar' => $url,
+                    'urutan' => $urutan++,
+                ]);
             }
-
-            $urutan++;
-            $rowsGaleri[] = [
-                'pantai_id'  => $pantaiId,
-                $kolomGaleri => $urlBersih,
-                'urutan'     => $urutan,
-            ];
         }
-    }
-
-
-    if (!empty($rowsGaleri)) {
-        DB::table('galeri_pantai')->insert($rowsGaleri);
     }
 
     return redirect()->route('admin.pantai.index')->with('admin_success', 'Data pantai berhasil diperbarui.');
 })->name('admin.pantai.update');
-
 
 
 //// HELPER UPLOAD GAMBAR UTAMA
@@ -496,11 +570,11 @@ Route::post('/admin/pemesanan/{id}/status', function (Request $request, $id) {
     }
 
     $validated = $request->validate([
-        'status' => ['required', 'in:Akan datang,Selesai,Dibatalkan'],
+        'status' => 'Selesai',
     ]);
 
     DB::table('pemesanan')->where('id', (int) $id)->update([
-        'status' => $validated['status'],
+        'status' => 'Selesai',
         'diubah_pada' => now(),
     ]);
 
@@ -509,19 +583,51 @@ Route::post('/admin/pemesanan/{id}/status', function (Request $request, $id) {
 
 /// HALAMAN UTAMA & KATALOG
 Route::get('/', function () {
-    $pantaiPopuler = DB::table('pantai')
-        ->orderByDesc('rating')
-        ->limit(3)
-        ->get()
-        ->map(function ($p) {
-            $p->gambar_tampil = resolveGambarUrl($p->gambar_utama ?? '');
-            return $p;
-        });
+    $pantaiList = DB::table('pantai')->get();
+    $pantaiIds = $pantaiList->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-    return view('landingpage', [ 
+    $statsUlasan = empty($pantaiIds)
+        ? []
+        : DB::table('ulasan_pantai')
+            ->selectRaw('pantai_id, COUNT(*) as total_ulasan, COALESCE(SUM(rating), 0) as sum_rating')
+            ->whereIn('pantai_id', $pantaiIds)
+            ->groupBy('pantai_id')
+            ->get()
+            ->keyBy('pantai_id')
+            ->all();
+
+    $pantaiPopuler = $pantaiList
+        ->map(function ($p) use ($statsUlasan) {
+            $stat = $statsUlasan[$p->id] ?? null;
+
+            $awalCount = max(0, (int) ($p->jumlah_ulasan_awal ?? 0));
+            $awalRating = (float) ($p->rating ?? 0);
+            $dbCount = (int) ($stat->total_ulasan ?? 0);
+            $dbSum = (float) ($stat->sum_rating ?? 0);
+
+            $totalUlasan = $awalCount + $dbCount;
+            $ratingGabungan = $totalUlasan > 0
+                ? round((($awalRating * $awalCount) + $dbSum) / $totalUlasan, 1)
+                : 0.0;
+
+            $p->rating = $ratingGabungan;
+            $p->jumlah_ulasan = $totalUlasan;
+            $p->gambar_tampil = function_exists('resolveGambarUrl')
+                ? resolveGambarUrl($p->gambar_utama ?? '')
+                : ($p->gambar_utama ?? '');
+
+            return $p;
+        })
+        ->sortByDesc(fn ($p) => [$p->jumlah_ulasan, $p->rating])
+        ->take(3)
+        ->values();
+
+    return view('landingpage', [
         'pantaiPopuler' => $pantaiPopuler,
     ]);
 })->name('home');
+
+
 
 
 /// KATALOG PANTAI
@@ -555,11 +661,13 @@ Route::get('/detail-pantai/{id}', function ($id) {
     $pantai = $pantais[$pantaiId];
     $userId = (int) session('auth_user.id');
 
+    $isSaved = false;
+if (session()->has('auth_user')) {
     $isSaved = DB::table('destinasi_tersimpan')
-        ->where('pengguna_id', $userId)
+        ->where('pengguna_id', (int) session('auth_user.id'))
         ->where('pantai_id', $pantaiId)
         ->exists();
-
+}
     return view('detail_pantai', compact('id', 'pantai', 'isSaved'));
 })->name('detail.pantai');
 
@@ -590,6 +698,8 @@ Route::post('/destinasi-tersimpan/{id}', function ($id) {
         'pantai_id' => $pantaiId,
         'dibuat_pada' => now(),
     ]);
+
+    
 
     return back()->with('saved_success', $pantais[$pantaiId]['nama'] . ' berhasil disimpan ke Destinasi Tersimpan!');
 })->name('destinasi.toggle');
@@ -630,7 +740,7 @@ Route::get('/pemesanan/{id}', function ($id) {
 
     $pantai = $pantais[$pantaiId];
     $user = session('auth_user');
-    $hargaSatuan = max(1000, (int) $pantai['harga_dasar']);
+    $hargaSatuan = max(1000, (int) $pantai['harga_weekday']);
 
     return view('pemesanan', compact('pantai', 'user', 'hargaSatuan'));
 })->name('pemesanan.create');
@@ -666,7 +776,7 @@ Route::post('/pemesanan/{id}', function (Request $request, $id) {
         'metode_pembayaran.required' => 'Pilih metode pembayaran terlebih dahulu.',
     ]);
 
-    $hargaSatuan = max(1000, (int) $pantai['harga_dasar']);
+    $hargaSatuan = max(1000, (int) $pantai['harga_weekday']);
     $jumlahTiket = (int) $validated['jumlah_tiket'];
     $totalBayar = $hargaSatuan * $jumlahTiket;
     $kodePesanan = 'BCH-' . strtoupper(substr(uniqid(), -6));
@@ -687,7 +797,7 @@ Route::post('/pemesanan/{id}', function (Request $request, $id) {
         'harga_satuan' => $hargaSatuan,
         'total_bayar' => $totalBayar,
         'metode_pembayaran' => $validated['metode_pembayaran'],
-        'status' => $statusAwal,
+        'status' => 'Selesai',
         'dibuat_pada' => now(),
         'diubah_pada' => now(),
     ]);
@@ -732,24 +842,27 @@ Route::get('/ulasan/{id?}', function ($id = 1) {
         ];
     })->values();
 
-    $baseTotal = (int) ($pantai['jumlah_ulasan'] ?? 0);
-    $dbExtraCount = max(0, $rows->where('unggulan', 0)->count());
-    $totalUlasan = $baseTotal + $dbExtraCount;
-    $ratingRata = $pantai['rating_rata'] ?? $pantai['rating'] ?? '4.5';
+    $totalUlasan = $allReviews->count();
 
     $countsByStar = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
+    $totalSkor = 0;
+
     foreach ($allReviews as $rev) {
         $star = max(1, min(5, (int) $rev['rating']));
         $countsByStar[$star]++;
+        $totalSkor += $star;
     }
 
-    $weights = [5 => 0.55, 4 => 0.25, 3 => 0.11, 2 => 0.05, 1 => 0.04];
+    $ratingRata = $totalUlasan > 0
+        ? number_format($totalSkor / $totalUlasan, 1, ',', '.')
+        : '0,0';
+
     $bars = [];
     foreach ([5, 4, 3, 2, 1] as $star) {
-        $estimatedCount = (int) round($baseTotal * $weights[$star]) + $countsByStar[$star];
+        $count = $countsByStar[$star];
         $bars[$star] = [
-            'count' => $estimatedCount,
-            'percent' => $totalUlasan > 0 ? min(100, round(($estimatedCount / $totalUlasan) * 100)) : 0,
+            'count' => $count,
+            'percent' => $totalUlasan > 0 ? round(($count / $totalUlasan) * 100) : 0,
         ];
     }
 
@@ -764,6 +877,7 @@ Route::get('/ulasan/{id?}', function ($id = 1) {
         'bars'
     ));
 })->name('ulasan.pantai');
+
 
 /// SIMPAN ULASAN PANTAI
 Route::post('/ulasan/{id?}', function (Request $request, $id = 1) {
@@ -849,7 +963,7 @@ Route::post('/profile', function (Request $request) {
         'name' => ['required', 'string', 'max:120'],
         'email' => ['required', 'email', 'max:150', 'unique:pengguna,email,' . $userId],
         'phone' => ['required', 'string', 'min:8', 'max:25'],
-        'city' => ['nullable', 'string', 'max:100'],
+        'password' => ['nullable', 'string', 'min:6', 'max:120'],
         'avatar' => ['nullable', 'image', 'max:2048'],
     ], [
         'name.required' => 'Nama lengkap wajib diisi.',
@@ -858,6 +972,7 @@ Route::post('/profile', function (Request $request) {
         'email.unique' => 'Email sudah digunakan akun lain.',
         'phone.required' => 'Nomor telepon wajib diisi.',
         'phone.min' => 'Nomor telepon minimal 8 digit.',
+        'password.min' => 'Password baru minimal 6 karakter.',
         'avatar.image' => 'File foto profil harus berupa gambar.',
         'avatar.max' => 'Ukuran foto profil maksimal 2 MB.',
     ]);
@@ -872,21 +987,28 @@ Route::post('/profile', function (Request $request) {
 
     $emailBaru = strtolower(trim($validated['email']));
 
-    DB::table('pengguna')->where('id', $userId)->update([
+    $updateData = [
         'nama' => $validated['name'],
         'email' => $emailBaru,
         'no_telepon' => $validated['phone'],
-        'kota_asal' => $validated['city'] ?? null,
         'foto_profil' => $fotoPath,
         'diubah_pada' => now(),
-    ]);
+    ];
+
+   if (!empty($validated['password'])) {
+    $updateData['kata_sandi'] = Hash::make($validated['password']);
+}
+
+    DB::table('pengguna')->where('id', $userId)->update($updateData);
 
     $updatedUser = DB::table('pengguna')->where('id', $userId)->first();
     simpanSessionPengguna($updatedUser);
 
     return redirect()
         ->route('profile')
-        ->with('profile_success', 'Data pribadi berhasil diperbarui.');
+        ->with('profile_success', !empty($validated['password'])
+            ? 'Data pribadi dan password berhasil diperbarui.'
+            : 'Data pribadi berhasil diperbarui.');
 })->name('profile.update');
 
 /// HISTORY BOOKING
@@ -1076,6 +1198,47 @@ function simpanGaleriPantai(Request $request, int $pantaiId, string $gambarUtama
             }
         }
     }
+
+  if (!function_exists('hitungStatistikUlasanPantai')) {
+    function hitungStatistikUlasanPantai(array $pantaiIds): array
+    {
+        if (empty($pantaiIds)) {
+            return [];
+        }
+
+        return DB::table('ulasan_pantai')
+            ->selectRaw('pantai_id, COUNT(*) as total_ulasan, COALESCE(SUM(rating), 0) as sum_rating')
+            ->whereIn('pantai_id', $pantaiIds)
+            ->groupBy('pantai_id')
+            ->get()
+            ->keyBy('pantai_id')
+            ->all();
+    }
+}
+
+if (!function_exists('hitungRatingGabungan')) {
+    function hitungRatingGabungan($row, ?object $stat): array
+    {
+        $awalCount = max(0, (int) ($row->jumlah_ulasan_awal ?? 0));
+        $awalRating = (float) ($row->rating ?? 0);
+
+        $dbCount = (int) ($stat->total_ulasan ?? 0);
+        $dbSum = (float) ($stat->sum_rating ?? 0);
+
+        $totalUlasan = $awalCount + $dbCount;
+        if ($totalUlasan <= 0) {
+            return ['rating' => 0.0, 'jumlah_ulasan' => 0];
+        }
+
+        $totalNilai = ($awalRating * $awalCount) + $dbSum;
+
+        return [
+            'rating' => round($totalNilai / $totalUlasan, 1),
+            'jumlah_ulasan' => $totalUlasan,
+        ];
+    }
+}
+
 
     // 2. GANTI BAGIAN INI (pecah per baris saja, bukan per koma)
     $rawUrls = (string) ($validated['galeri_urls'] ?? '');

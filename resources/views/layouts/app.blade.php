@@ -59,22 +59,21 @@
                         Beranda
                     </a>
 
-                    <a href="{{ request()->routeIs('home') ? '#katalog' : route('home') . '#katalog' }}" class="{{ request()->routeIs('katalog.pantai') ? 'text-ocean-600' : 'hover:text-ocean-600' }} transition">
+                    <a href="{{ session('auth_user') ? route('katalog.pantai') : (request()->routeIs('home') ? '#katalog' : route('home') . '#katalog') }}" class="{{ request()->routeIs('katalog.pantai') ? 'text-ocean-600' : 'hover:text-ocean-600' }} transition">
                         Katalog Pantai
                     </a>
 
-                    @if (request()->routeIs('home'))
+
+                   @if (request()->routeIs('home'))
                         <a href="#keunggulan" class="hover:text-ocean-600 transition">
-                            Keunggulan
-                        </a>
-                    @else
+                            Keunggulan</a>
+                    @elseif (session('auth_user') && !$isAdminUser)
                         <a href="{{ route('destinasi.tersimpan') }}" class="{{ request()->routeIs('destinasi.tersimpan') ? 'text-ocean-600' : 'hover:text-ocean-600' }} transition">
-                            Tersimpan
-                        </a>
+                            Tersimpan</a>
                         <a href="{{ route('history.booking') }}" class="{{ request()->routeIs('history.booking') ? 'text-ocean-600' : 'hover:text-ocean-600' }} transition">
-                            History
-                        </a>
+                            Riwayat</a>
                     @endif
+
                 </div>
             @endunless
 

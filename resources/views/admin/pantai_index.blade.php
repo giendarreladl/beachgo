@@ -31,7 +31,6 @@
                 <tr>
                     <th class="py-3.5 px-4">Pantai</th>
                     <th class="py-3.5 px-4">Lokasi</th>
-                    <th class="py-3.5 px-4">Harga Dasar</th>
                     <th class="py-3.5 px-4">Rating</th>
                     <th class="py-3.5 px-4 text-right">Aksi</th>
                 </tr>
@@ -41,7 +40,6 @@
                     <tr>
                         <td class="py-3.5 px-4 font-bold text-slate-900">{{ $p->nama }}</td>
                         <td class="py-3.5 px-4 text-slate-600">{{ $p->lokasi }}</td>
-                        <td class="py-3.5 px-4 text-ocean-700 font-semibold">Rp {{ number_format((int) $p->harga_dasar, 0, ',', '.') }}</td>
                         <td class="py-3.5 px-4 text-slate-700">{{ number_format((float) $p->rating, 1) }}</td>
                         <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                             <a href="{{ route('admin.pantai.edit', $p->id) }}" class="inline-block bg-sky-100 hover:bg-sky-200 text-ocean-800 text-xs font-semibold px-3 py-1.5 rounded-lg">
@@ -57,7 +55,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="py-8 text-center text-slate-500">Belum ada data pantai.</td></tr>
+                    <tr><td colspan="4" class="py-8 text-center text-slate-500">Belum ada data pantai.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -77,21 +75,21 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse ($pemesanan as $row)
+                    @php
+                        $statusTampil = ($row->status ?? '') === 'Dibatalkan' ? 'Dibatalkan' : 'Selesai';
+                        $badgeClass = $statusTampil === 'Dibatalkan'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                    @endphp
                     <tr>
                         <td class="py-3 px-4 font-semibold">{{ $row->kode_pesanan }}</td>
                         <td class="py-3 px-4">{{ $row->nama_pemesan }}</td>
                         <td class="py-3 px-4">{{ $row->nama_pantai }}</td>
                         <td class="py-3 px-4">{{ $row->tanggal_kunjungan }}</td>
                         <td class="py-3 px-4">
-                            <form action="{{ route('admin.pemesanan.status', $row->id) }}" method="POST" class="flex items-center gap-2">
-                                @csrf
-                                <select name="status" class="border border-slate-300 rounded-lg text-xs px-2 py-1">
-                                    @foreach (['Akan datang', 'Selesai', 'Dibatalkan'] as $st)
-                                        <option value="{{ $st }}" {{ $row->status === $st ? 'selected' : '' }}>{{ $st }}</option>
-                                    @endforeach
-                                </select>
-                                <button type="submit" class="bg-ocean-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg">Simpan</button>
-                            </form>
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border {{ $badgeClass }}">
+                                {{ $statusTampil }}
+                            </span>
                         </td>
                     </tr>
                 @empty
